@@ -19,17 +19,31 @@ from .config import (
     WON_STAGES,
 )
 
+# Стандартные названия стадий в выгрузке из интерфейса Битрикс24 (русский язык).
+UI_STAGE_NAMES = {"NEW": "Новая", "WON": "Сделка успешна"}
+
 
 def resolve_stages(stage: pd.Series, configured: list[str], suffix: str) -> list[str]:
     """Возвращает стадии из config, а если список пуст — найденные автоматически.
 
-    Автоматически берётся стадия, равная suffix ("NEW") или оканчивающаяся
-    на ":" + suffix ("C15:NEW"). Пользовательские стадии вроде UC_RENEW
-    не подходят, хотя тоже заканчиваются на NEW.
+    Автоматически берётся стадия, равная suffix ("NEW"), оканчивающаяся
+    на ":" + suffix ("C15:NEW") или со стандартным названием из интерфейса
+    («Новая»). Пользовательские стадии вроде UC_RENEW не подходят, хотя тоже
+    заканчиваются на NEW.
+    Если список задан, но ни одной его стадии в данных нет — печатает
+    предупреждение: скорее всего, config остался от другого портала.
     """
-    if configured:
-        return list(configured)
-    return sorted(s for s in stage.unique() if s == suffix or s.endswith(":" + suffix))
+    found = sorted(
+        s for s in stage.unique()
+        if s == suffix or s.endswith(":" + suffix) or s == UI_STAGE_NAMES.get(suffix)
+    )
+    if not configured:
+        return found
+    if not stage.isin(configured).any():
+        print(f"\nВНИМАНИЕ: в данных нет ни одной стадии из config ({', '.join(configured)}).")
+        print(f"Похожие стадии в данных: {', '.join(found) or 'нет'}. "
+              "Проверь списки стадий в src/config.py.")
+    return list(configured)
 
 
 def _read_csv(path: str) -> pd.DataFrame:
