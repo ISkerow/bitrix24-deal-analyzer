@@ -75,8 +75,7 @@ def load(path: str, save_managers_map: bool = True) -> pd.DataFrame:
     """Читает выгрузку (csv или xlsx) и приводит её к единому виду.
 
     Русские названия колонок из интерфейса Битрикс24 переименовываются
-    в коды API (см. CSV_COLUMNS), суммы превращаются в числа,
-    имена ответственных — в «Менеджер N». Соответствие «Менеджер N → имя»
+    в коды API (см. CSV_COLUMNS), имена ответственных — в «Менеджер N». Соответствие «Менеджер N → имя»
     сохраняется в MANAGERS_MAP_FILE рядом с выгрузкой (только если были имена).
     save_managers_map=False — не сохранять соответствие: так запускается пример,
     чтобы он не затёр файл от настоящей выгрузки в той же папке.
@@ -87,8 +86,6 @@ def load(path: str, save_managers_map: bool = True) -> pd.DataFrame:
     df = df.rename(columns=CSV_COLUMNS)
     # Белый список: остаются только нужные анализу колонки (см. KEEP_COLUMNS).
     df = df[[c for c in KEEP_COLUMNS if c in df]]
-    if "OPPORTUNITY" in df:
-        df["OPPORTUNITY"] = _to_number(df["OPPORTUNITY"])
     if "ASSIGNED_BY_ID" in df:
         anon, mapping = _anonymize_managers(df["ASSIGNED_BY_ID"])
         df["ASSIGNED_BY_ID"] = anon
@@ -122,8 +119,13 @@ def prepare(df: pd.DataFrame) -> pd.DataFrame:
     is_old_enough — с создания до среза прошло больше STUCK_MIN_HOURS;
     застрявшей считается только такая заявка, и только такие входят в доли.
     Колонка не создаётся, если в данных нет исходной колонки для неё.
+    Суммы OPPORTUNITY приводятся к числам.
     """
     df = df.copy()
+    # Суммы — в числа здесь, а не в load(): выгрузка через --fetch идёт мимо
+    # load(), а REST API отдаёт суммы строками ("150000.00").
+    if "OPPORTUNITY" in df:
+        df["OPPORTUNITY"] = _to_number(df["OPPORTUNITY"])
     if "DATE_CREATE" in df:
         df["created"] = _to_datetime(df["DATE_CREATE"])
     if "DATE_MODIFY" in df:
