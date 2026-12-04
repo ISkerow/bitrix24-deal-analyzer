@@ -99,16 +99,26 @@ def load(path: str, save_managers_map: bool = True) -> pd.DataFrame:
 def _to_datetime(s: pd.Series) -> pd.Series:
     """Даты из API ("2024-05-01T10:00:00+03:00") и из интерфейса ("01.05.2024 10:00:00").
 
-    У дат из интерфейса нет часового пояса: считаем, что это время клиента
-    (CLIENT_TZ). Результат всегда в UTC.
+    Дата без часового пояса — и из интерфейса, и ISO вроде "2024-05-01 10:00:00" —
+    считается временем клиента (CLIENT_TZ). Результат всегда в UTC.
     """
     try:
-        return pd.to_datetime(s, format="ISO8601", utc=True)
+        parsed = pd.to_datetime(s, format="ISO8601", utc=True)
     except ValueError:
-        local = pd.to_datetime(s, dayfirst=True)
-        # nonexistent/ambiguous — на случай часа перевода часов (летнее время).
-        local = local.dt.tz_localize(CLIENT_TZ, nonexistent="shift_forward", ambiguous="NaT")
-        return local.dt.tz_convert("UTC")
+        return _client_time_to_utc(pd.to_datetime(s, dayfirst=True))
+    # utc=True принял ISO-даты без пояса за UTC — пересчитываем их как время клиента.
+    # Пояс записан в конце строки: "Z", "+05:00" или "+0500".
+    naive = ~s.astype(str).str.contains(r"(?:Z|[+-]\d{2}:?\d{2})$", regex=True)
+    if naive.any():
+        parsed[naive] = _client_time_to_utc(parsed[naive].dt.tz_localize(None))
+    return parsed
+
+
+def _client_time_to_utc(local: pd.Series) -> pd.Series:
+    """Даты без пояса считает временем клиента (CLIENT_TZ) и переводит в UTC."""
+    # nonexistent/ambiguous — на случай часа перевода часов (летнее время).
+    local = local.dt.tz_localize(CLIENT_TZ, nonexistent="shift_forward", ambiguous="NaT")
+    return local.dt.tz_convert("UTC")
 
 
 def prepare(df: pd.DataFrame) -> pd.DataFrame:
